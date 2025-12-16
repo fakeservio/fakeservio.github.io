@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Fakeservio</title>
+<link rel="icon" type="image/x-icon" href="logo/logo.ico">
+<style>
+  :root{
+    --blue:#d9f0ff;
+    --accent:#5fb3ff;
+    --white:#ffffff;
+    --muted:#6b7280;
+    --card-shadow: 0 6px 18px rgba(19,60,86,0.08);
+    font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial;
+  }
+
+  html,body{margin:0;background:linear-gradient(180deg,var(--blue),#f7fcff);color:#464d55}
+  .app{max-width:1100px;margin:36px auto;padding:22px;background:#fff;border-radius:12px;box-shadow:var(--card-shadow)}
+
+  header{
+    display:flex;
+    gap:18px;
+    align-items:center;
+    position:relative;
+  }
+
+  header img{width:80px}
+  header h1{margin:0;font-size:24px;}
+  p.lead{color:var(--muted);margin:2px 0 0 0;font-size:14px;}
+
+  #teacher-display {
+    position:absolute;
+    top:10px;
+    right:10px;
+    font-weight:bold;
+    text-align:right;
+    white-space:nowrap;
+    background:rgba(255,255,255,0.9);
+    padding:6px 10px;
+    border-radius:8px;
+    box-shadow:0 2px 6px rgba(0,0,0,0.1);
+  }
+
+  #teacher-controls{
+    margin-top:12px;
+    display:flex;
+    gap:6px;
+    align-items:center;
+  }
+
+  #teacher-controls input{
+    padding:6px 10px;
+    border-radius:6px;
+    border:1px solid #d2eafc;
+    font-size:14px;
+  }
+
+  #teacher-controls button{
+    padding:6px 10px;
+    border-radius:6px;
+    font-size:14px;
+  }
+
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{padding:10px;border-bottom:1px solid #eef6fb;text-align:left}
+  tr:hover{background:#fbfdff}
+
+  .grade-list{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{padding:6px 8px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid #ddd}
+
+  .chip.fb{background:#e8f8ea;color:#0b6b2a}
+  .chip.b{background:#fff8d6;color:#6b5700}
+  .chip.s{background:#fff2e0;color:#7a3b00}
+  .chip.i{background:#ffecec;color:#7a1414}
+  .chip.plus{background:#eef6ff;color:#0b6b2a}
+  .chip.minus{background:#f5f5f5;color:#7a1414}
+  .chip.absent{background:#fff0e0;color:#a85000}
+
+  .btn{padding:8px 12px;border-radius:8px;border:0;cursor:pointer;background:var(--accent);color:#fff}
+  .btn.ghost{background:transparent;border:1px solid #d2eafc;color:var(--accent)}
+  .btn.absent{background:#ff9f43;color:#fff}
+
+  .btn:disabled{opacity:0.5;cursor:not-allowed}
+
+  .select-grade{padding:6px;border-radius:6px}
+
+  .box{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:14px}
+  .box.grade{border:1px solid #e5eef6;background:#f9fcff}
+  .box.behavior{border:1px dashed #d6e6f5}
+
+  .absent-label{display:block;color:#a85000;font-weight:bold;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <img src="logo/logo.png">
+  <div>
+    <h1>Fakeservio</h1>
+    <p class="lead">Adservio, dar fals</p>
+  </div>
+  <div id="teacher-display"></div>
+</header>
+
+<div id="teacher-controls">
+  <input type="text" id="teacher-input" placeholder="Nume profesor">
+  <input type="text" id="hour-input" placeholder="Ora">
+  <button class="btn ghost" id="save-teacher-btn">Setează profesor</button>
+  <button class="btn ghost" id="delete-teacher-btn">Șterge profesor</button>
+</div>
+
+<table id="students-table">
+<thead>
+<tr>
+  <th>Student</th>
+  <th>Note</th>
+  <th>Adăugare</th>
+  <th>Medie</th>
+  <th>Absențe</th>
+  <th>Acțiuni</th>
+</tr>
+</thead>
+<tbody></tbody>
+</table>
+
+<div style="margin-top:12px;display:flex;gap:8px">
+  <button class="btn ghost" id="clear-btn">Șterge toate notele</button>
+</div>
+</div>
+
+<script>
+let students = [
+  "Alupului IC Robert-Mihail","Boanţă A Albert-Petrus","Bungianu S Maria-Antonia",
+  "Carabaş I Maria-Cristina","Dumitroaia A George-Vladmir","Grosu LC Rareș-Gabriel",
+  "Lupu D Sofia-Elena","Moraru A Sara-Maria","Costuleanu M Natalia",
+  "Dascălu D David-Andrei","Frunză B Cezar","Ghica CD Victor-Costin",
+  "Ilaşcu AC Ema-Alexandra","Leşanu CF Maria","Macari I Victor",
+  "Mardari G Sofia-Maria","Olǎeriu DN Vlad-Gabriel","Onofrei RC Răzvan Constantin",
+  "Placinta G Laura Gabriela","Popa I Darius-Alexandru",
+  "Siriopol DC Nikolas-Alexandru","Socol S Efrem","Varzariu I Alice Ioana",
+  "Stoina Ş Alexandru","Toma LP Bogdan-Alexandru",
+  "Mocanu Alina (Doamna invatatoare)"
+];
+
+const GRADE_KEY='grades_v3';
+const ABS_KEY='absences_v1';
+const TEACHER_KEY='teacher_info';
+const map={FB:10,B:8,S:5,I:2};
+
+const load=k=>JSON.parse(localStorage.getItem(k)||'{}');
+const save=(k,d)=>localStorage.setItem(k,JSON.stringify(d));
+const sid=i=>'s_'+i;
+
+function normalize(arr){
+  let p=0,m=0,out=[];
+  arr.forEach(g=>g==='+'?p++:g==='-'?m++:out.push(g));
+  while(p>=3){out.push('FB');p-=3}
+  while(m>=2){out.push('I');m-=2}
+  out.push(...Array(p).fill('+'),...Array(m).fill('-'));
+  return out;
+}
+
+function avg(arr){
+  const n=normalize(arr).map(g=>map[g]).filter(Boolean);
+  if(!n.length) return '-';
+  const a=n.reduce((x,y)=>x+y)/n.length;
+  return (a>=9?'FB':a>=7?'B':a>=5?'S':'I')+' ('+a.toFixed(2)+')';
+}
+
+// ==================== PROFESOR ====================
+let previousTeacher = null;
+
+function renderTeacherDisplay(){
+  const info = load(TEACHER_KEY);
+  const display = document.getElementById('teacher-display');
+  const controls = document.getElementById('teacher-controls');
+  if(info.name || info.hour){
+    display.textContent = `Profesor: ${info.name || '-'} | Ora: ${info.hour || '-'}`;
+    controls.style.display = 'flex';
+  } else {
+    display.textContent = '';
+    controls.style.display = 'flex';
+  }
+}
+
+document.getElementById('save-teacher-btn').onclick = () => {
+  const name = document.getElementById('teacher-input').value.trim();
+  const hour = document.getElementById('hour-input').value.trim();
+  if(!name && !hour) return;
+
+  // Dacă era un profesor anterior, îl adăugăm înapoi în catalog
+  if(previousTeacher && !students.includes(previousTeacher)){
+    students.splice(previousTeacherIndex,0,previousTeacher);
+  }
+
+  previousTeacher = name;
+  previousTeacherIndex = students.indexOf(name);
+  if(previousTeacherIndex !== -1){
+    students.splice(previousTeacherIndex,1);
+  }
+
+  save(TEACHER_KEY, {name, hour});
+  renderTeacherDisplay();
+  render();
+};
+
+document.getElementById('delete-teacher-btn').onclick = () => {
+  const info = load(TEACHER_KEY);
+  if(info.name){
+    students.splice(previousTeacherIndex,0,info.name);
+  }
+  localStorage.removeItem(TEACHER_KEY);
+  previousTeacher = null;
+  renderTeacherDisplay();
+  render();
+};
+
+// ==================== CATALOG ====================
+function render(){
+  const tb=document.querySelector('tbody');
+  tb.innerHTML='';
+  const g=load(GRADE_KEY);
+  const a=load(ABS_KEY);
+
+  students.forEach((name,i)=>{
+    const id=sid(i);
+    const tr=document.createElement('tr');
+
+    const absentLabel = (a[id]||0) > 0 ? `<span class="absent-label">Absent</span>` : '';
+
+    tr.innerHTML=`
+      <td>${absentLabel}<strong>${name}</strong></td>
+      <td class="grade-list">${(g[id]||[]).length?normalize(g[id]).map(x=>`<span class="chip ${x==='+'?'plus':x==='-'?'minus':x.toLowerCase()}">${x}</span>`).join(''):'-'}</td>
+      <td></td>
+      <td>${avg(g[id]||[])}</td>
+      <td></td>
+      <td></td>
+    `;
+
+    const sel=document.createElement('select');
+    sel.className='select-grade';
+    ['FB','B','S','I'].forEach(x=>sel.innerHTML+=`<option>${x}</option>`);
+
+    const add=document.createElement('button');
+    add.className='btn';
+    add.textContent='Adaugă';
+    add.onclick=()=>{
+      (g[id]=g[id]||[]).push(sel.value);
+      save(GRADE_KEY,g);
+      render();
+    };
+
+    const plus=document.createElement('button');
+    plus.className='btn ghost';
+    plus.textContent='+';
+    plus.onclick=()=>{
+      (g[id]=g[id]||[]).push('+');
+      save(GRADE_KEY,g);
+      render();
+    };
+
+    const minus=document.createElement('button');
+    minus.className='btn ghost';
+    minus.textContent='-';
+    minus.onclick=()=>{
+      (g[id]=g[id]||[]).push('-');
+      save(GRADE_KEY,g);
+      render();
+    };
+
+    const box1=document.createElement('div');
+    box1.className='box grade';
+    box1.append(sel,add);
+
+    const box2=document.createElement('div');
+    box2.className='box behavior';
+    box2.append(plus,minus);
+
+    const wrap=document.createElement('div');
+    wrap.style.display='flex';
+    wrap.style.flexDirection='column';
+    wrap.style.gap='6px';
+    wrap.append(box1,box2);
+
+    tr.children[2].append(wrap);
+
+    const absBtn=document.createElement('button');
+    absBtn.className='btn absent';
+    absBtn.textContent='Absent';
+    absBtn.onclick=()=>{
+      if((a[id]||0) > 0) return;
+      a[id] = 1;
+      save(ABS_KEY,a);
+      render();
+    };
+
+    tr.children[4].innerHTML=`<span class="chip absent">${a[id]||0} absențe</span>`;
+    tr.children[4].append(' ',absBtn);
+
+    const disabled = (a[id]||0) > 0;
+    add.disabled = plus.disabled = minus.disabled = sel.disabled = disabled;
+
+    const del=document.createElement('button');
+    del.className='btn ghost';
+    del.textContent='Șterge';
+    del.onclick=()=>{delete g[id];delete a[id];save(GRADE_KEY,g);save(ABS_KEY,a);render();};
+
+    tr.children[5].append(del);
+    tb.append(tr);
+  });
+}
+
+document.getElementById('clear-btn').onclick=()=>{
+  if(confirm('Ștergi TOATE notele și absențele?')){
+    localStorage.removeItem(GRADE_KEY);
+    localStorage.removeItem(ABS_KEY);
+    render();
+  }
+};
+
+// Initializare
+renderTeacherDisplay();
+render();
+</script>
+</body>
+</html>
